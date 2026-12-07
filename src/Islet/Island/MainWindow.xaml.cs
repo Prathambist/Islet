@@ -1718,9 +1718,24 @@ namespace Islet
                 () => OpenSettings("About")));
         }
 
+        bool updateRetryWaiting;
+
         async Task CheckForUpdatesAsync(bool announce)
         {
             availableUpdate = await UpdateService.CheckAsync();
+
+            // No answer (offline, or GitHub busy): asked again in half an hour, not six
+            if (!UpdateService.LastCheckAnswered && !updateRetryWaiting && Settings.AutoUpdate)
+            {
+                updateRetryWaiting = true;
+                _ = Task.Delay(TimeSpan.FromMinutes(30)).ContinueWith(_ => Dispatcher.BeginInvoke(new Action(async () =>
+                {
+                    updateRetryWaiting = false;
+
+                    if (Settings.AutoUpdate)
+                        await CheckForUpdatesAsync(announce: true);
+                })));
+            }
 
             // Installed by itself, once it's quiet, rather than waiting to be clicked
             if (availableUpdate != null && WillAutoInstall && autoInstallTried != availableUpdate.Tag)

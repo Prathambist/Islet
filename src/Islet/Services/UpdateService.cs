@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Text.Json;
+using System.Xml.Linq;
 
 namespace Islet
 {
@@ -51,8 +53,40 @@ namespace Islet
                 Path.GetFullPath(InstallDir).TrimEnd('\\'),
                 StringComparison.OrdinalIgnoreCase);
 
+        // The files every release carries, by name, so they can be fetched without asking the API
+        const string ZipName = "Islet-win-x64.zip";
+
+        // Asks where github.com's "latest release" page leads, without following it there
+        static readonly HttpClient noRedirect = CreateNoRedirectClient();
+
+        static HttpClient CreateNoRedirectClient()
+        {
+            var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Islet-Updater");
+            return client;
+        }
+
+        /// <summary>Whether the last check got an answer at all; false when offline or refused.</summary>
+        public static bool LastCheckAnswered { get; private set; } = true;
+
+        /// <summary>
+        /// The newest release, if it's newer than this one. Asked of github.com's own pages, not its
+        /// API: the API allows 60 requests an hour to everyone behind one internet address, which a
+        /// shared connection uses up, and then no update is ever seen. The API is only a fallback.
+        /// </summary>
         public static async Task<Release?> CheckAsync()
         {
+            try
+            {
+                var release = await CheckWithoutApiAsync();
+                LastCheckAnswered = true;
+                return release;
+            }
+            catch (Exception ex)
+            {
+                Log.Info("Update check from the releases page didn't work, asking the API: " + ex.Message);
+            }
+
             try
             {
                 using var doc = JsonDocument.Parse(await http.GetStringAsync(
@@ -64,10 +98,13 @@ namespace Islet
                 if (release != null && release.Notes.Count == 0)
                     release = release with { Notes = await CommitNotesAsync(release.Tag) };
 
+                LastCheckAnswered = true;
                 return release;
             }
             catch (Exception ex)
             {
+                LastCheckAnswered = false;
+
                 if (ex is HttpRequestException or TaskCanceledException)
                     Log.Info("Update check didn't get an answer: " + ex.Message);
                 else
@@ -76,12 +113,103 @@ namespace Islet
             }
         }
 
+        // github.com/…/releases/latest redirects to the newest release's tag; its files are at known
+        // addresses beside it
+        static async Task<Release?> CheckWithoutApiAsync()
+        {
+            using var response = await noRedirect.GetAsync($"https://github.com/{Repo}/releases/latest");
+
+            if (TagFromLatest(response.Headers.Location) is not string tag)
+                throw new InvalidOperationException($"the latest release page answered {(int)response.StatusCode} without a release");
+
+            if (ReleaseFromTag(tag, CurrentVersion) is not Release release)
+                return null;
+
+            // Unsigned releases aren't offered, as before: the signature must be there to download
+            using (var request = new HttpRequestMessage(HttpMethod.Head, release.SignatureUrl))
+            using (var signed = await http.SendAsync(request))
+            {
+                if (!signed.IsSuccessStatusCode)
+                {
+                    Log.Info($"Release {tag} has no signature, so it isn't offered");
+                    return null;
+                }
+            }
+
+            var notes = await FeedNotesAsync(tag);
+
+            if (notes.Count == 0)
+                notes = await CommitNotesAsync(tag);
+
+            return release with { Notes = notes };
+        }
+
+        /// <summary>The tag in the address github.com's "latest release" page redirects to, or null.</summary>
+        internal static string? TagFromLatest(Uri? location)
+        {
+            if (location == null)
+                return null;
+
+            var match = Regex.Match(location.OriginalString, @"/releases/tag/([^/?#]+)/?(?:[?#].*)?$");
+            return match.Success ? Uri.UnescapeDataString(match.Groups[1].Value) : null;
+        }
+
+        /// <summary>A release from its tag alone, if it's newer than <paramref name="current"/>, with its files' addresses.</summary>
+        internal static Release? ReleaseFromTag(string tag, Version current)
+        {
+            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var version) || Normalize(version) <= Normalize(current))
+                return null;
+
+            string files = $"https://github.com/{Repo}/releases/download/{Uri.EscapeDataString(tag)}/";
+            return new Release(Normalize(version), tag, files + ZipName,
+                $"https://github.com/{Repo}/releases/tag/{Uri.EscapeDataString(tag)}", files + ZipName + ".sig");
+        }
+
+        // A release's notes from github.com's releases feed, which isn't counted against the API
+        static async Task<IReadOnlyList<string>> FeedNotesAsync(string tag)
+        {
+            try
+            {
+                return NotesFromFeed(await http.GetStringAsync($"https://github.com/{Repo}/releases.atom"), tag);
+            }
+            catch (Exception ex)
+            {
+                Log.Info($"No release notes in the feed for {tag}: {ex.Message}");
+                return Array.Empty<string>();
+            }
+        }
+
+        /// <summary>The notes of the release with this tag in a GitHub releases feed, as plain lines.</summary>
+        internal static IReadOnlyList<string> NotesFromFeed(string feed, string tag)
+        {
+            XNamespace atom = "http://www.w3.org/2005/Atom";
+            var document = XDocument.Parse(feed);
+
+            var entry = document.Root?.Elements(atom + "entry").FirstOrDefault(e =>
+                e.Elements(atom + "link").Any(l => (l.Attribute("href")?.Value ?? "")
+                    .EndsWith("/releases/tag/" + tag, StringComparison.OrdinalIgnoreCase)));
+
+            if (entry?.Element(atom + "content")?.Value is not string html)
+                return Array.Empty<string>();
+
+            // Each list item or paragraph a line, the tags taken off
+            var lines = Regex.Matches(html, @"<(li|p)\b[^>]*>(.*?)</\1>", RegexOptions.Singleline)
+                .Select(m => WebUtility.HtmlDecode(Regex.Replace(m.Groups[2].Value, "<[^>]+>", "")).Trim());
+
+            return NotesFromMarkdown(string.Join("\n", lines));
+        }
+
         /// <summary>
         /// What changed in <paramref name="version"/>: its release's own notes, or else the titles
         /// of the commits since <paramref name="since"/>. Empty when neither can be had.
         /// </summary>
         public static async Task<IReadOnlyList<string>> NotesForAsync(Version? since, Version version)
         {
+            var fromFeed = await FeedNotesAsync($"v{version}");
+
+            if (fromFeed.Count > 0)
+                return fromFeed;
+
             try
             {
                 using var doc = JsonDocument.Parse(await http.GetStringAsync(
@@ -169,8 +297,8 @@ namespace Islet
                 line = Regex.Replace(line, @"\[([^\]]*)\]\([^)]*\)", "$1");
                 line = line.Replace("**", "").Replace("__", "").Replace("`", "");
 
-                // GitHub's generated notes: "Fix something by @someone in https://…"
-                line = Regex.Replace(line, @"\s+by @\S+ in https?://\S+$", "");
+                // GitHub's generated notes: "Fix something by @someone in https://…" (or "in #3")
+                line = Regex.Replace(line, @"\s+by @\S+ in (https?://\S+|#\d+)$", "");
 
                 if (line.Length > 0)
                     lines.Add(line);

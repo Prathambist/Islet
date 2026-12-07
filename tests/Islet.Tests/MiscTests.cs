@@ -83,6 +83,57 @@ public class UpdateServiceTests
         Assert.Null(UpdateService.ParseRelease(Release("v1.2.0-beta"), Installed));
         Assert.Null(UpdateService.ParseRelease(Release("v9.0.0", withZip: false), Installed));
     }
+
+    [Theory]
+    [InlineData("https://github.com/Prathambist/Islet/releases/tag/v2.8.0", "v2.8.0")]
+    [InlineData("https://github.com/Prathambist/Islet/releases/tag/v2.8.0/", "v2.8.0")]
+    [InlineData("https://github.com/Prathambist/Islet/releases", null)]
+    [InlineData("https://github.com/login?return_to=x", null)]
+    public void The_latest_release_page_redirect_gives_the_tag(string location, string? tag)
+    {
+        Assert.Equal(tag, UpdateService.TagFromLatest(new Uri(location)));
+        Assert.Null(UpdateService.TagFromLatest(null));
+    }
+
+    [Fact]
+    public void A_newer_tag_alone_gives_the_release_files_beside_it()
+    {
+        var release = UpdateService.ReleaseFromTag("v1.2.0", Installed);
+
+        Assert.NotNull(release);
+        Assert.Equal(new Version(1, 2, 0), release!.Version);
+        Assert.Equal("https://github.com/Prathambist/Islet/releases/download/v1.2.0/Islet-win-x64.zip", release.ZipUrl);
+        Assert.Equal(release.ZipUrl + ".sig", release.SignatureUrl);
+        Assert.Null(UpdateService.ReleaseFromTag("v1.1.0", Installed));
+        Assert.Null(UpdateService.ReleaseFromTag("v1.2.0-beta", Installed));
+    }
+
+    [Fact]
+    public void Notes_come_from_the_releases_feed_for_that_tag_only()
+    {
+        const string feed = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <link rel="alternate" type="text/html" href="https://github.com/Prathambist/Islet/releases/tag/v2.7.2"/>
+                <content type="html">&lt;h2&gt;What&#39;s Changed&lt;/h2&gt;
+            &lt;ul&gt;
+            &lt;li&gt;Auto-install updates &amp;amp; a Glass theme by &lt;a href=&quot;https://github.com/x&quot;&gt;@x&lt;/a&gt; in &lt;a href=&quot;https://github.com/Prathambist/Islet/pull/3&quot;&gt;#3&lt;/a&gt;&lt;/li&gt;
+            &lt;li&gt;Faster &lt;strong&gt;startup&lt;/strong&gt;&lt;/li&gt;
+            &lt;/ul&gt;
+            &lt;p&gt;&lt;strong&gt;Full Changelog&lt;/strong&gt;: &lt;a href=&quot;https://github.com/x/compare/v2.7.1...v2.7.2&quot;&gt;v2.7.1...v2.7.2&lt;/a&gt;&lt;/p&gt;</content>
+              </entry>
+              <entry>
+                <link rel="alternate" type="text/html" href="https://github.com/Prathambist/Islet/releases/tag/v2.7.1"/>
+                <content type="html">&lt;p&gt;&lt;strong&gt;Full Changelog&lt;/strong&gt;: v2.7.0...v2.7.1&lt;/p&gt;</content>
+              </entry>
+            </feed>
+            """;
+
+        Assert.Equal(new[] { "Auto-install updates & a Glass theme", "Faster startup" }, UpdateService.NotesFromFeed(feed, "v2.7.2"));
+        Assert.Empty(UpdateService.NotesFromFeed(feed, "v2.7.1"));
+        Assert.Empty(UpdateService.NotesFromFeed(feed, "v9.9.9"));
+    }
 }
 
 public class FullscreenRuleTests
