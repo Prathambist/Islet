@@ -165,6 +165,39 @@ public class FullscreenRuleTests
     }
 }
 
+public class FullscreenDetectionTests
+{
+    static bool Looks(int left, int top, int width, int height, bool captioned = false, bool maximised = false, bool was = false) =>
+        FullscreenWatcher.LooksFullscreen(
+            new() { Left = left, Top = top, Right = left + width, Bottom = top + height },
+            new() { Right = 1920, Bottom = 1080 },
+            captioned, maximised, was, (w, h) => (w, h) is (1280, 960) or (1280, 720));
+
+    [Fact]
+    public void Covering_the_screen_is_full_screen_unless_its_a_maximised_window()
+    {
+        Assert.True(Looks(0, 0, 1920, 1080));
+        Assert.True(Looks(0, 0, 1919, 1079));
+        Assert.False(Looks(0, 0, 1920, 1080, captioned: true, maximised: true));
+    }
+
+    [Fact]
+    public void A_game_sized_for_a_lower_resolution_counts_before_the_screen_changes()
+    {
+        Assert.True(Looks(0, 0, 1280, 960));
+        Assert.False(Looks(0, 0, 1280, 960, captioned: true));
+        Assert.False(Looks(320, 60, 1280, 960));
+        Assert.False(Looks(0, 0, 1000, 700));
+    }
+
+    [Fact]
+    public void A_full_screen_app_still_counts_mid_switch_but_not_once_in_a_window()
+    {
+        Assert.True(Looks(320, 60, 1000, 700, was: true));
+        Assert.False(Looks(320, 60, 1000, 700, captioned: true, was: true));
+    }
+}
+
 public class SpringTests
 {
     static void Run(Spring spring, double seconds)

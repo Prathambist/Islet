@@ -5,7 +5,7 @@ A **Dynamic Island** for Windows. It sits at the top or bottom of your screen, o
 Works with Spotify, Apple Music, and web players such as YouTube Music, Spotify Web and SoundCloud. Official music videos on YouTube show as the songs they are.
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Islet playing Pink Floyd's Us and Them, opening into its Now Playing card, moving on to November Rain, showing a notification, switching between its circle, small, tiny and line views, then going idle with the clock, weather and a Nepali date" width="630">
+  <img src="docs/demo.gif" alt="Islet idle with the clock, weather and a Nepali date, then playing Paramore's (One of Those) Crazy Girls: its pill, the Now Playing card with lyrics lighting up line by line, the volume, a Discord notification, headphones connecting, and the circle, small, tiny and line views" width="630">
 </p>
 
 ## Install

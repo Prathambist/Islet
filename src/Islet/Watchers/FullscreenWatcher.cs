@@ -65,6 +65,11 @@ namespace Islet
             }
         }
 
+        // A game changing resolution can lose the front or its size for a moment. The island coming back
+        // on top right then can stop the change, so the app counts as full screen a little longer
+        const long SwitchGraceMs = 3000;
+        long lastSeen;
+
         // The app last found full screen, so it's looked up once rather than on every poll
         uint describedPid;
         (string Process, string Display)? described;
@@ -76,10 +81,11 @@ namespace Islet
 
             try
             {
-                var hwnd = DetectFullscreenWindow();
+                var hwnd = DetectFullscreenWindow(out bool leftFullscreen);
 
                 if (hwnd != IntPtr.Zero)
                 {
+                    lastSeen = Environment.TickCount64;
                     GetWindowThreadProcessId(hwnd, out uint pid);
 
                     if (described == null || pid != describedPid)
@@ -88,6 +94,11 @@ namespace Islet
                         described = DescribeProcess(pid);
                     }
 
+                    (process, display) = described.Value;
+                }
+                else if (described != null && !leftFullscreen &&
+                         Environment.TickCount64 - lastSeen < SwitchGraceMs && IsRunning(describedPid))
+                {
                     (process, display) = described.Value;
                 }
                 else
@@ -109,8 +120,10 @@ namespace Islet
             Changed?.Invoke();
         }
 
-        IntPtr DetectFullscreenWindow()
+        /// <param name="leftFullscreen">The app that was full screen is still in front, in an ordinary window.</param>
+        IntPtr DetectFullscreenWindow(out bool leftFullscreen)
         {
+            leftFullscreen = false;
             var hwnd = GetForegroundWindow();
             var own = ownWindow();
 
@@ -149,24 +162,13 @@ namespace Islet
             if (!GetMonitorInfo(monitor, ref info) || !GetWindowRect(hwnd, out var rect))
                 return IntPtr.Zero;
 
-            bool coversMonitor =
-                rect.Left <= info.rcMonitor.Left &&
-                rect.Top <= info.rcMonitor.Top &&
-                rect.Right >= info.rcMonitor.Right &&
-                rect.Bottom >= info.rcMonitor.Bottom;
+            bool captioned = (GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64() & WS_CAPTION) == WS_CAPTION;
+            bool wasFullscreen = described != null && owner == describedPid;
 
-            if (coversMonitor)
-            {
-                // A normal maximised window with an auto-hiding taskbar also
-                // covers the monitor; it still has a caption, so skip it.
-                long style = GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
-                bool captioned = (style & WS_CAPTION) == WS_CAPTION;
-
-                if (IsZoomed(hwnd) && captioned)
-                    return IntPtr.Zero;
-
+            if (LooksFullscreen(rect, info.rcMonitor, captioned, IsZoomed(hwnd), wasFullscreen, IsScreenMode))
                 return hwnd;
-            }
+
+            leftFullscreen = wasFullscreen && captioned;
 
             // Exclusive-mode D3D games and presentation mode
             if (SHQueryUserNotificationState(out int state) == 0 &&
@@ -174,6 +176,57 @@ namespace Islet
                 return hwnd;
 
             return IntPtr.Zero;
+        }
+
+        /// <summary>
+        /// Whether a window in front is a full-screen app, or a game on its way to being one: it takes the
+        /// size of the resolution it wants before the screen changes to it, and may not cover it until then.
+        /// </summary>
+        internal static bool LooksFullscreen(RECT window, RECT monitor, bool captioned, bool maximised,
+            bool wasFullscreen, Func<int, int, bool> isScreenMode)
+        {
+            // Out by a pixel or two when Windows scales the sizes it reports, as after a resolution change
+            const int Slack = 2;
+
+            // A normal maximised window with an auto-hiding taskbar also
+            // covers the monitor; it still has a caption, so skip it.
+            if (window.Left <= monitor.Left + Slack && window.Top <= monitor.Top + Slack &&
+                window.Right >= monitor.Right - Slack && window.Bottom >= monitor.Bottom - Slack)
+                return !(maximised && captioned);
+
+            if (captioned)
+                return false;
+
+            return wasFullscreen ||
+                   (window.Left == monitor.Left && window.Top == monitor.Top &&
+                    isScreenMode(window.Right - window.Left, window.Bottom - window.Top));
+        }
+
+        // One of the resolutions the main screen can be set to
+        static bool IsScreenMode(int width, int height)
+        {
+            var mode = new DEVMODE { dmSize = (ushort)Marshal.SizeOf<DEVMODE>() };
+
+            for (int i = 0; EnumDisplaySettings(null, i, ref mode); i++)
+            {
+                if (mode.dmPelsWidth == width && mode.dmPelsHeight == height)
+                    return true;
+            }
+
+            return false;
+        }
+
+        static bool IsRunning(uint pid)
+        {
+            try
+            {
+                using var process = Process.GetProcessById((int)pid);
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
         }
 
         static (string Process, string Display) DescribeProcess(uint pid)
@@ -222,9 +275,28 @@ namespace Islet
         static extern bool UnhookWinEvent(IntPtr hook);
 
         [StructLayout(LayoutKind.Sequential)]
-        struct RECT
+        internal struct RECT
         {
             public int Left, Top, Right, Bottom;
+        }
+
+        // Only the size is read; the rest is there so it's laid out as Windows expects
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DEVMODE
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmDeviceName;
+            public ushort dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+            public uint dmFields;
+            public int dmPositionX, dmPositionY;
+            public uint dmDisplayOrientation, dmDisplayFixedOutput;
+            public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string dmFormName;
+            public ushort dmLogPixels;
+            public uint dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+            public uint dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2;
+            public uint dmPanningWidth, dmPanningHeight;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -262,6 +334,9 @@ namespace Islet
 
         [DllImport("user32.dll")]
         static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int index);
+
+        [DllImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", CharSet = CharSet.Unicode)]
+        static extern bool EnumDisplaySettings(string? device, int index, ref DEVMODE mode);
 
         [DllImport("shell32.dll")]
         static extern int SHQueryUserNotificationState(out int state);

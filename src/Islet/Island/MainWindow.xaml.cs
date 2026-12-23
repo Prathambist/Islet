@@ -543,6 +543,13 @@ namespace Islet
 
             SyncHiddenForApp();
 
+            // At once rather than after fading out: the game may be changing the resolution already
+            if (fullscreen.ProcessName != null && surface == Surface.Hidden)
+            {
+                islandOpacity.Snap(0);
+                HideWindowForApp();
+            }
+
             // A resolution change made while a game had the screen is caught up with once it's gone
             if (dockAfterApp && !IslandHiddenForApp())
             {
@@ -867,20 +874,25 @@ namespace Islet
             {
                 IslandContainer.IsHitTestVisible = false;
 
-                // Faded out for a game or film: the window itself goes too. Left on top of the game, even
-                // invisible, it can stop the game taking over the screen or changing its resolution
-                // (seen with Rocket League on a laptop with Intel and Nvidia graphics)
-                if (IslandHiddenForApp() && Visibility == Visibility.Visible)
-                {
-                    ShowActivated = false;
-                    Visibility = Visibility.Hidden;
-                }
+                HideWindowForApp();
             }
 
             PlacePrivacy();
             PlaceQuietDot();
             ApplyShelf();
             PlaceColorPill();
+        }
+
+        // Out of the way of a game or film: the window itself goes too. Left on top of the game, even
+        // invisible, it can stop the game taking over the screen or changing its resolution
+        // (seen with Rocket League on a laptop with Intel and Nvidia graphics)
+        void HideWindowForApp()
+        {
+            if (!IslandHiddenForApp() || Visibility != Visibility.Visible)
+                return;
+
+            ShowActivated = false;
+            Visibility = Visibility.Hidden;
         }
 
         // The tiny clock takes the height of the music look it follows, so the island doesn't jump in
