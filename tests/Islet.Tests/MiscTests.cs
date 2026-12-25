@@ -494,6 +494,22 @@ public class TaskbarRoomTests
         Assert.True(x - 70 >= 1306 && x + 70 <= 1454);
     }
 
+    [Theory]
+    [InlineData(236, 260, 236)] // fits: the size it has outside
+    [InlineData(236, 202, 200)] // the closest that does, not a much smaller step
+    [InlineData(236, 60, 40)]   // too narrow for bars: only the cover
+    [InlineData(112, 260, 112)] // never bigger than it is outside
+    [InlineData(40, 260, 40)]
+    public void It_keeps_its_size_or_takes_the_closest_that_fits(double wanted, double gap, double expected)
+    {
+        var buttons = new List<(double Left, double Right)> { (10, 1000), (1000 + gap + 12, 1910) };
+        var widths = MainWindow.DockedWidths(wanted);
+
+        var (_, fit) = MainWindow.FitDocked(1100, widths, buttons, 1920);
+
+        Assert.Equal(expected, widths[fit]);
+    }
+
     [Fact]
     public void With_no_room_at_all_it_says_so()
     {

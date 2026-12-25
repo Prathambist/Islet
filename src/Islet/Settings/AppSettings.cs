@@ -105,6 +105,9 @@ namespace Islet
         public bool HideInFullscreen { get; set; } = true;
         public List<FullscreenApp> FullscreenApps { get; set; } = new();
 
+        /// <summary>On laptops with an NVIDIA card, Islet closes for games so the screen can switch to it.</summary>
+        public bool CloseForGames { get; set; } = true;
+
         // General
         public bool AutoUpdate { get; set; } = true;
 

@@ -186,6 +186,7 @@ namespace Islet
 
             fullscreen = new FullscreenWatcher(() => new WindowInteropHelper(this).Handle);
             fullscreen.Changed += OnFullscreenChanged;
+            games.Started += StepAsideFor;
             fullscreen.ForegroundChanged += KeepOnTop;
             fullscreen.ForegroundChanged += OnForegroundForShell;
             fullscreen.ForegroundChanged += () =>
@@ -345,6 +346,7 @@ namespace Islet
                 clockTimer.Stop();
                 weatherTimer.Stop();
                 fullscreen.Stop();
+                games.Stop();
                 privacy.Stop();
                 volumeKeys.Dispose();
                 systemStatus.Dispose();
@@ -407,6 +409,9 @@ namespace Islet
             long style = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
             SetWindowLongPtr(hwnd, GWL_EXSTYLE,
                 new IntPtr(style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE));
+
+            WeatherScene.WatchDisplay(HwndSource.FromHwnd(hwnd));
+            DockedScene.OutOfSight = () => TaskbarHidden;
         }
 
         async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -422,6 +427,7 @@ namespace Islet
             UpdateClock();
             clockTimer.Start();
             fullscreen.Start();
+            games.Start();
             systemStatus.Start();
             volumeKeys.Start();
             ApplySettings();
@@ -534,6 +540,26 @@ namespace Islet
             ShowColorPill();
         }
 
+        // Only for games that have gone full screen before and hide the island; choosing Show for one in
+        // Settings keeps Islet open. So does a running timer, which would miss its alarm
+        readonly GameWatcher games = new(name =>
+            Settings.CloseForGames && Settings.FindApp(name) != null && Settings.ShouldHideFor(name));
+
+        void StepAsideFor(string game)
+        {
+            if (countdown.State is CountdownState.Running or CountdownState.Ringing)
+            {
+                Log.Info($"{game} started, staying open for the timer");
+                return;
+            }
+
+            if (!GameWatcher.ReturnAfter(game))
+                return;
+
+            Log.Info($"{game} started, stepping aside so the screen can move to the NVIDIA card");
+            Close();
+        }
+
         void OnFullscreenChanged()
         {
             if (fullscreen.ProcessName != null)
@@ -584,7 +610,7 @@ namespace Islet
                 StatusShowing = volumeVisible,
                 NotificationShowing = currentNotify != null,
                 PeekShowing = peekVisible,
-                Docked = DockedNow && dockFit != DockFit.None && !shellOverTaskbar,
+                Docked = DockedNow && dockRoom > 0 && !shellOverTaskbar,
                 DockedHidden = TaskbarHidden,
                 IdleMode = Settings.IdleMode,
                 MusicLook = Settings.MusicLook
@@ -1014,7 +1040,7 @@ namespace Islet
 
             // The circle while music plays shows bars now, so it doesn't spin
             bool disc = false;
-            bool orb = miniIdlePanel.Element.Visibility == Visibility.Visible && !TimerActive;
+            bool orb = miniIdlePanel.Element.Visibility == Visibility.Visible && !TimerActive && !IdleSceneWanted;
 
             if (orb && !spin)
             {
@@ -1885,25 +1911,30 @@ namespace Islet
 
         static bool SceneWanted => Profile.WeatherScene && Settings.WeatherScene;
 
+        // Every idle look but the weather's own has the idle scenes, and so does that one until it has a place
+        static bool IdleSceneWanted => SceneWanted && (Settings.IdleMode != IdleMode.ClockWeather || Settings.WeatherLatitude == null);
+
         void UpdateClock()
         {
             var now = DateTime.Now;
             string time = now.ToString(Settings.Use24HourClock ? "HH:mm" : "h:mm");
 
             CompactTime.Text = time;
-            // The taskbar has its own clock, so the idle button shows the weather, or just the island's mark
-            bool roomForWeather = weather != null && DockedSize(idle: true).Width >= 72;
-            bool dockedScene = roomForWeather && SceneWanted;
+            // The taskbar has its own clock, so the idle button shows a scene, the weather (just the
+            // temperature in the circle), the date, or in a small one without weather the island's mark
+            bool idleScene = IdleSceneWanted;
+            double dockedWidth = DockedSize(idle: true).Width;
+            bool roomForText = !idleScene && (weather != null || dockedWidth >= 72);
+            bool dockedScene = idleScene || weather != null && dockedWidth >= 72 && SceneWanted;
             DockedScene.Visibility = dockedScene ? Visibility.Visible : Visibility.Collapsed;
-            DockedWeather.Visibility = roomForWeather && !dockedScene ? Visibility.Visible : Visibility.Collapsed;
-            DockedIdleMark.Visibility = roomForWeather ? Visibility.Collapsed : Visibility.Visible;
+            DockedWeather.Visibility = roomForText && !dockedScene ? Visibility.Visible : Visibility.Collapsed;
+            DockedIdleMark.Visibility = roomForText || dockedScene ? Visibility.Collapsed : Visibility.Visible;
+            DockedWeatherGlyph.Text = weather?.Glyph;
+            DockedWeatherGlyph.Visibility = weather != null && dockedWidth >= 64 ? Visibility.Visible : Visibility.Collapsed;
+            DockedTemp.Text = weather != null ? Math.Round(weather.Temperature) + "°" : DateText.IslandShort(now);
 
-            if (weather != null)
-            {
-                DockedWeatherGlyph.Text = weather.Glyph;
-                DockedTemp.Text = Math.Round(weather.Temperature) + "°";
-                DockedScene.Show(weather, DockedTemp.Text, "");
-            }
+            if (dockedScene)
+                DockedScene.Show(idleScene ? null : weather, idleScene ? "" : DockedTemp.Text, "");
 
             // The button is wider with the weather in it, and wider still with the scene
             if (surface == Surface.DockedIdle && DockedIdle.Width != DockedSize(idle: true).Width)
@@ -1913,6 +1944,12 @@ namespace Islet
             }
 
             TinyTime.Text = time;
+            TinyTime.Visibility = idleScene ? Visibility.Collapsed : Visibility.Visible;
+            TinyScene.Visibility = idleScene ? Visibility.Visible : Visibility.Collapsed;
+
+            if (idleScene)
+                TinyScene.Show(null, time, "");
+
             UpdateLineProgress();
             AmbientTime.Text = time;
             AmbientDate.Text = DateText.IslandLong(now);
@@ -1926,20 +1963,26 @@ namespace Islet
                 : DateText.IslandShort(now);
 
             // The scene draws the time and temperature itself; a running timer takes its place
-            bool compactScene = showWeather && SceneWanted && !TimerActive;
+            bool compactScene = (idleScene || showWeather && SceneWanted) && !TimerActive;
             CompactScene.Visibility = compactScene ? Visibility.Visible : Visibility.Collapsed;
             CompactTime.Visibility = compactScene ? Visibility.Collapsed : Visibility.Visible;
             CompactAmbientInfo.Visibility = compactScene || TimerActive ? Visibility.Collapsed : Visibility.Visible;
 
             if (compactScene)
-                CompactScene.Show(weather!, time, CompactAmbientText.Text);
+                CompactScene.Show(idleScene ? null : weather, time, CompactAmbientText.Text);
 
             AmbientWeather.Visibility = weather != null ? Visibility.Visible : Visibility.Collapsed;
 
             // The idle circle swaps its dot for the temperature and widens its ring to fit
             OrbTemp.Text = weather != null ? Math.Round(weather.Temperature) + "°" : "";
-            OrbTemp.Visibility = weather != null ? Visibility.Visible : Visibility.Collapsed;
-            OrbDot.Visibility = weather != null ? Visibility.Collapsed : Visibility.Visible;
+            OrbTemp.Visibility = weather != null && !idleScene ? Visibility.Visible : Visibility.Collapsed;
+            OrbDot.Visibility = weather != null || idleScene ? Visibility.Collapsed : Visibility.Visible;
+            OrbRingHolder.Visibility = idleScene ? Visibility.Collapsed : Visibility.Visible;
+            OrbScene.Visibility = idleScene ? Visibility.Visible : Visibility.Collapsed;
+
+            if (idleScene)
+                OrbScene.Show(null, OrbTemp.Text, "");
+
             OrbRingHolder.Width = OrbRingHolder.Height = weather != null ? 27 : 20;
 
             if (weather != null)

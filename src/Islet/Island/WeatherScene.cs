@@ -1,7 +1,9 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Documents;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -11,12 +13,16 @@ namespace Islet
     /// <summary>
     /// The weather outside as a tiny moving pixel-art coast. The sky follows the real sunrise and
     /// sunset, the wind pushes the clouds, rain and waves, and the lighthouse is lit when it's dark out.
+    /// Without weather it shows the idle scenes instead.
     /// </summary>
     public sealed class WeatherScene : FrameworkElement
     {
         readonly DispatcherTimer timer = new();
 
+        readonly IdlePainter idle = new();
+
         WeatherService.Weather? weather;
+        bool shown;
         string left = "", right = "";
         WriteableBitmap? bitmap;
         int[] pixels = [];
@@ -29,7 +35,7 @@ namespace Islet
             IsHitTestVisible = false;
             timer.Tick += (s, e) =>
             {
-                if (Environment.TickCount64 >= PausedUntil)
+                if (Environment.TickCount64 >= PausedUntil && !displayOff && OutOfSight?.Invoke() != true)
                     Repaint();
             };
             IsVisibleChanged += (s, e) => Sync();
@@ -39,14 +45,44 @@ namespace Islet
         /// <summary>Holds still until this moment (in system ticks), while the window itself is on the move.</summary>
         public long PausedUntil { get; set; }
 
-        /// <summary>The weather to draw, with text at either end.</summary>
-        public void Show(WeatherService.Weather now, string leftText, string rightText)
+        /// <summary>Whether it's off the screen although its window is showing, so there's no need to move.</summary>
+        public Func<bool>? OutOfSight { get; set; }
+
+        static bool displayOff;
+
+        /// <summary>Has Windows tell this window as the display turns off and on, so the scenes rest meanwhile.</summary>
+        public static void WatchDisplay(HwndSource window)
         {
-            if (weather == now && left == leftText && right == rightText)
+            window.AddHook(OnPowerMessage);
+            var display = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
+            RegisterPowerSettingNotification(window.Handle, ref display, 0);
+        }
+
+        // The only setting asked for. Its value, 0 for off, comes after the setting's id and the value's size
+        static IntPtr OnPowerMessage(IntPtr hwnd, int message, IntPtr kind, IntPtr setting, ref bool handled)
+        {
+            const int WM_POWERBROADCAST = 0x218, PBT_POWERSETTINGCHANGE = 0x8013;
+
+            if (message == WM_POWERBROADCAST && kind == PBT_POWERSETTINGCHANGE)
+                displayOff = Marshal.ReadInt32(setting, 20) == 0;
+
+            return IntPtr.Zero;
+        }
+
+        [DllImport("user32.dll")]
+        static extern IntPtr RegisterPowerSettingNotification(IntPtr window, ref Guid setting, int flags);
+
+        /// <summary>Puts the left text in the middle, for the views too small for text at the ends.</summary>
+        public bool Centered { get; set; }
+
+        /// <summary>The weather to draw, or null for the idle scenes, with text at either end.</summary>
+        public void Show(WeatherService.Weather? now, string leftText, string rightText)
+        {
+            if (shown && weather == now && left == leftText && right == rightText)
                 return;
 
-            (weather, left, right) = (now, leftText, rightText);
-            System.Windows.Automation.AutomationProperties.SetName(this, $"{leftText} {rightText} {now.Description}".Trim());
+            (shown, weather, left, right) = (true, now, leftText, rightText);
+            System.Windows.Automation.AutomationProperties.SetName(this, $"{leftText} {rightText} {now?.Description}".Trim() is { Length: > 0 } name ? name : "Islet");
             InvalidateVisual();
             Sync();
         }
@@ -56,11 +92,11 @@ namespace Islet
         void Sync()
         {
             // With Windows' animations turned off it's a still picture
-            bool moving = IsVisible && weather != null && SystemParameters.ClientAreaAnimation;
+            bool moving = IsVisible && shown && SystemParameters.ClientAreaAnimation;
 
             // Each frame redraws the island's window, so it only runs quickly for rain and snow; clouds,
             // stars and waves move too slowly to need it
-            var pace = TimeSpan.FromMilliseconds(weather != null && WeatherPainter.Falling(weather.Code) != (0, 0) ? 33 : 83);
+            var pace = TimeSpan.FromMilliseconds(weather == null ? 66 : WeatherPainter.Falling(weather.Code) != (0, 0) ? 33 : 83);
 
             if (timer.Interval != pace)
                 timer.Interval = pace;
@@ -82,7 +118,7 @@ namespace Islet
 
         void Repaint()
         {
-            if (weather == null || ActualWidth < 1 || ActualHeight < 1)
+            if (!shown || ActualWidth < 1 || ActualHeight < 1)
                 return;
 
             // A whole number of screen pixels each, whatever the display's or the island's own size, and lined
@@ -112,8 +148,13 @@ namespace Islet
                 }
             }
 
-            WeatherPainter.Paint(pixels, w, h, weather, DateTimeOffset.Now, Environment.TickCount64 / 1000.0,
-                Clear(left) / size, Clear(right) / size);
+            double seconds = Environment.TickCount64 / 1000.0;
+
+            if (weather == null)
+                idle.Paint(pixels, w, h, seconds, Centered && left != "" ? w : Clear(left) / size, Clear(right) / size);
+            else
+                WeatherPainter.Paint(pixels, w, h, weather, DateTimeOffset.Now, seconds, Clear(left) / size, Clear(right) / size);
+
             bitmap.WritePixels(new Int32Rect(0, 0, w, h), pixels, w * 4, 0);
         }
 
@@ -141,7 +182,7 @@ namespace Islet
             {
                 var (start, end) = (Text(left, brush), Text(right, brush));
                 double y = (ActualHeight - start.Height) / 2 - 0.5 + drop;
-                dc.DrawText(start, new Point(Inset, y));
+                dc.DrawText(start, new Point(Centered ? (ActualWidth - start.Width) / 2 : Inset, y));
                 dc.DrawText(end, new Point(ActualWidth - Inset - end.Width, y));
             }
         }

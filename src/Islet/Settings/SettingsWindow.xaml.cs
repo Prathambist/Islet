@@ -152,8 +152,8 @@ namespace Islet
                 : "Type a city to show weather. Weather by Open-Meteo.";
             weatherStatus.Visibility = Visibility.Visible;
 
-            SwitchRow(idle, "Animated weather scene",
-                "The weather outside as a small moving landscape, in place of the weather icon. Needs High performance and a weather location; shows in the taskbar and in the Clock + weather look.",
+            SwitchRow(idle, "Animated idle scenes",
+                "Clock + weather shows the weather outside as a small moving landscape. The other looks show a tiny island and an old tree, taking turns. Needs High performance.",
                 Settings.WeatherScene, v => { Settings.WeatherScene = v; Settings.Save(); });
 
             SwitchRow(idle, "Fahrenheit", null, Settings.UseFahrenheit, v =>
@@ -543,6 +543,10 @@ namespace Islet
             var rule = Group(null);
             SwitchRow(rule, "Hide the island when an app is full-screen", "Applies to every app set to Default below.",
                 Settings.HideInFullscreen, v => { Settings.HideInFullscreen = v; Settings.Save(); });
+
+            if (GameWatcher.NeededHere)
+                SwitchRow(rule, "Close Islet while a game runs", "Lets the screen switch to the NVIDIA card, and brings Islet back when the game closes. Works from the second time a game is played, and not for games set to Show.",
+                    Settings.CloseForGames, v => { Settings.CloseForGames = v; Settings.Save(); });
 
             var apps = Group("Apps seen full-screen");
             appList = new StackPanel();

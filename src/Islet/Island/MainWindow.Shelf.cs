@@ -755,6 +755,8 @@ namespace Islet
             ShelfPill.BeginAnimation(OpacityProperty, fade);
         }
 
+        bool badgeWanted;
+
         void ShowShelfPill()
         {
             bool hiddenForApp = IslandHiddenForApp();
@@ -762,7 +764,8 @@ namespace Islet
 
             // A hidden island can't be hovered, so there the badge stays: it's the only way in
             bool awake = shelfPillAwake || surface == Surface.Hidden;
-            bool show = ShelfOn && (files || ClipTabUseful) && awake && surface != Surface.Shelf && !hiddenForApp;
+            bool wanted = ShelfOn && (files || ClipTabUseful);
+            bool show = wanted && awake && surface != Surface.Shelf && !hiddenForApp;
 
             // With no files, the badge leads to the clipboard instead
             ShelfPillGlyph.Text = files ? "" : "";
@@ -772,6 +775,13 @@ namespace Islet
             ShelfPill.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             PlaceShelfPill();
             PlaceColorPill();
+
+            // Kept room for in the taskbar even while it's faded out, or the island would resize as it comes and goes
+            if (wanted != badgeWanted)
+            {
+                badgeWanted = wanted;
+                Dispatcher.BeginInvoke(PlaceDocked);
+            }
         }
 
         // Beside the island, on the side the privacy dot isn't on (or past it, if there's

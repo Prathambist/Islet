@@ -139,22 +139,32 @@ namespace Islet
         bool DockedNow => Settings.IslandEdge == IslandEdge.Taskbar && !dragging && (taskbarBand ??= ReadTaskbarBand()) != null;
 
         /// <summary>
-        /// About the music pill's width with room for its controls, or idle, a small square-ish button
-        /// (a little wider with the weather in it); as tall as the taskbar allows, with a margin.
+        /// As wide as the look it has outside the taskbar, or as much of that as there's room for;
+        /// as tall as the taskbar allows, with a margin.
         /// </summary>
         (double Width, double Height) DockedSize(bool idle = false)
         {
             double strip = taskbarBand is { } band ? band.Bottom - band.Top : 48;
-            double height = Math.Clamp(strip - 8, 24, 40);
-
-            double music = DockedMusicWidths[Math.Min((int)dockFit, DockedMusicWidths.Length - 1)];
-
-            // Idle, as small as the music button may be, and never wider
-            if (idle)
-                return (Math.Min(weather == null ? 48 : SceneWanted ? 96 : 72, music), height);
-
-            return (music, height);
+            return (Math.Min(WidthOutside(idle), dockRoom > 0 ? dockRoom : double.MaxValue), Math.Clamp(strip - 8, 24, 40));
         }
+
+        // The widths UpdateSurface gives these looks; the round ones, as wide as the taskbar's button is tall
+        static double WidthOutside(bool idle) => idle
+            ? Settings.IdleMode switch
+            {
+                IdleMode.Notch => Settings.MusicLook == MusicLook.Small ? 72 : 64,
+                IdleMode.Circle => DockedIcon,
+                IdleMode.Hide => 0,
+                _ => 210
+            }
+            : Settings.MusicLook switch
+            {
+                MusicLook.Disc => DockedIcon,
+                MusicLook.Small => 112,
+                MusicLook.Tiny => 84,
+                MusicLook.Line => 120,
+                _ => 236
+            };
 
         // ================= Opened from the taskbar =================
 
@@ -252,7 +262,7 @@ namespace Islet
             dockedHovered = on;
 
             var duration = TimeSpan.FromMilliseconds(140);
-            bool controls = on && surface == Surface.DockedMusic;
+            bool controls = on && surface == Surface.DockedMusic && DockedControls.Visibility == Visibility.Visible;
 
             DockedControls.IsHitTestVisible = controls;
             DockedControls.BeginAnimation(OpacityProperty, new DoubleAnimation(controls ? 1 : 0, duration));
@@ -462,7 +472,7 @@ namespace Islet
         bool RestsInTaskbar(double islandHeight) =>
             InTaskbarMode && taskbarBand is { } band &&
             islandHeight <= band.Bottom - band.Top - 6 &&
-            width.Target <= FreeWidthAt(dockX.Target, taskbarSpans, ScreenWidth) + 0.5 &&
+            width.Target * SizeScale <= FreeWidthAt(dockX.Target, taskbarSpans, ScreenWidth) + 0.5 &&
             !shellOverTaskbar &&
             !(TaskbarHidden && ShowsAboveHiddenTaskbar);
 
@@ -717,32 +727,49 @@ namespace Islet
 
         // ================= Room in the taskbar =================
 
-        // How much of the button there's room for. Never over the taskbar's own buttons: in a narrower
-        // gap it drops the title, then shows only the cover, and with no room at all it sits just
-        // above the taskbar instead.
-        enum DockFit { Full, Small, Icon, None }
+        // How wide a button there's room for, 0 for none. Never over the taskbar's own buttons: in a
+        // narrower gap it shrinks to fit, dropping the title, then the controls, then all but the cover,
+        // and with no room at all it sits just above the taskbar instead.
+        double dockRoom = double.MaxValue;
 
-        DockFit dockFit = DockFit.Full;
+        // Only the cover, or the island's mark
+        const double DockedIcon = 40;
 
-        // The music button's width at each: everything; the cover, bars (or controls) and ^; the cover
-        static readonly double[] DockedMusicWidths = { 248, 140, 40 };
+        // The shelf's badge beside the island, and the gap between them
+        const double DockedBadge = 40;
 
-        void SetDockFit(DockFit fit)
+        /// <summary>The widths to try in the taskbar, widest first: the one wanted, then ever smaller, down to only the cover.</summary>
+        internal static List<double> DockedWidths(double wanted)
         {
-            if (fit == dockFit)
+            var widths = new List<double> { wanted };
+
+            for (double w = wanted - 4; w >= 64; w -= 4)
+                widths.Add(w);
+
+            if (widths[^1] > DockedIcon)
+                widths.Add(DockedIcon);
+
+            return widths;
+        }
+
+        void SetDockRoom(double room)
+        {
+            // The music button is also out of date when another look was picked in Settings
+            if (room == dockRoom && DockedMusic.Width == DockedSize().Width)
                 return;
 
-            dockFit = fit;
-            Log.Info(fit == DockFit.None
-                ? "No room between the taskbar's buttons: the island sits just above the taskbar"
-                : $"Room in the taskbar for the {fit.ToString().ToLowerInvariant()} button");
+            if (room == 0 != (dockRoom == 0))
+                Log.Info(room == 0
+                    ? "No room between the taskbar's buttons: the island sits just above the taskbar"
+                    : "Room in the taskbar for the island");
 
+            dockRoom = room;
             ApplyDockFit();
 
             // A docked look takes its new width at once; with no room at all it takes the island's usual looks
-            if (surface is Surface.DockedMusic or Surface.DockedIdle && fit != DockFit.None)
+            if (surface is Surface.DockedMusic or Surface.DockedIdle && room > 0)
             {
-                width.Target = surface == Surface.DockedIdle ? DockedSize(idle: true).Width : DockedSize().Width;
+                width.Target = RestingWidth;
                 EnsureRendering();
             }
 
@@ -754,32 +781,46 @@ namespace Islet
         // The music button's parts for the room there is
         void ApplyDockFit()
         {
-            DockedMusic.Width = DockedSize().Width;
-            DockedText.Visibility = dockFit == DockFit.Full ? Visibility.Visible : Visibility.Collapsed;
-            DockedRight.Visibility = dockFit is DockFit.Full or DockFit.Small ? Visibility.Visible : Visibility.Collapsed;
-            DockedExpand.Visibility = dockFit is DockFit.Full or DockFit.Small ? Visibility.Visible : Visibility.Collapsed;
+            double w = DockedMusic.Width = DockedSize().Width;
+            DockedText.Visibility = w >= 204 ? Visibility.Visible : Visibility.Collapsed;
+            DockedControls.Visibility = DockedExpand.Visibility = w >= 140 ? Visibility.Visible : Visibility.Collapsed;
+            DockedRight.Visibility = w >= 64 ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        // Where it sits is worked out once, for the widest look (the music button). Pushed up against the
-        // taskbar's buttons, the edge facing them stays put and a smaller look (the idle sky) keeps to that
-        // edge too; otherwise every look shares the middle. So it never drifts as the taskbar comes and
-        // goes, and only grows from that edge as a song starts.
+        // Where it sits is worked out once, for the wider of its two looks, with the shelf's badge if
+        // there's one to show. Pushed up against the taskbar's buttons, the edge facing them stays put and
+        // the smaller look keeps to that edge too; otherwise both share the middle. So it never drifts as
+        // the taskbar comes and goes, and only grows from that edge as a song starts.
         double DockedX(double x)
         {
-            var (middle, fit) = FitDocked(x, DockedMusicWidths, taskbarSpans, ScreenWidth);
-            SetDockFit((DockFit)fit);
+            var widths = DockedWidths(Math.Max(WidthOutside(idle: false), WidthOutside(idle: true)));
+            double badge = badgeWanted ? DockedBadge : 0;
+
+            (double X, int Fit) Fit() =>
+                FitDocked(x - badge / 2, widths.ConvertAll(w => w * SizeScale + badge), taskbarSpans, ScreenWidth);
+
+            var (middle, fit) = Fit();
+
+            // The badge alone never costs the island its place in the taskbar
+            if (fit == widths.Count && badge > 0)
+            {
+                badge = 0;
+                (middle, fit) = Fit();
+            }
+
+            SetDockRoom(fit < widths.Count ? widths[fit] : 0);
 
             // No room anywhere: it stays where it was put, above the taskbar
-            if (dockFit == DockFit.None)
+            if (dockRoom == 0)
                 return x;
 
-            double wide = DockedSize().Width;
-            double w = RestingWidth;
+            middle += badge / 2;
+            double spare = (dockRoom - RestingWidth) * SizeScale;
 
-            if (w >= wide || Math.Abs(middle - x) < 0.5)
+            if (spare <= 0 || Math.Abs(middle - x) < 0.5)
                 return middle;
 
-            return middle < x ? middle + (wide - w) / 2 : middle - (wide - w) / 2;
+            return middle < x ? middle + spare / 2 : middle - spare / 2;
         }
 
         // The width of the look resting in the taskbar now
@@ -921,7 +962,7 @@ namespace Islet
         {
             if (dragBand is { } band && EdgeFor(pointer.Y, ScreenHeight, band.Top) == IslandEdge.Taskbar)
             {
-                double x = AvoidSpans(dockX.Target, DockedSize().Width, taskbarSpans, ScreenWidth);
+                double x = AvoidSpans(dockX.Target, DockedSize().Width * SizeScale, taskbarSpans, ScreenWidth);
 
                 if (slotLevel.Value < 0.05)
                     slotX.Snap(x);
@@ -950,6 +991,8 @@ namespace Islet
             double strip = band.Bottom - band.Top;
             // The size it will take there: its taskbar look, not the one it's carried as
             var (w, h) = DockedSize();
+            w *= SizeScale;
+            h *= SizeScale;
             double left = IslandLeftFor(slotX.Value, w, ScreenWidth);
 
             backdrop.SetSlot(new Rect(left, band.Top + (strip - h) / 2, w, h), Math.Clamp(slotLevel.Value, 0, 1), DockedRadius);
@@ -1296,7 +1339,10 @@ namespace Islet
         void PlaceIsland(double w)
         {
             double x = dockX.Value + grab.Value;
-            double left = IslandLeftFor(x, w, ScreenWidth);
+
+            // In the taskbar, it's the size it's seen at that has to stay on screen (and off the buttons)
+            double seen = 1 + (SizeScale - 1) * Math.Clamp(dockBlend.Value, 0, 1);
+            double left = IslandLeftFor(x, w * seen, ScreenWidth) - w * (1 - seen) / 2;
             double windowLeft = WindowLeftFor(x, Width, ScreenWidth);
 
             // While dragged, only the window moves; the island keeps its place inside it,

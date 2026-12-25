@@ -40,8 +40,8 @@ irm https://raw.githubusercontent.com/Prathambist/Islet/main/uninstall.ps1 | iex
 - **In the taskbar:** it sits in the taskbar like one of its buttons, in a free gap and never over your app icons (it shrinks to fit, or moves just above the taskbar when there's no room). Hover for play, pause and skip; click it or its **^** to open the full card above the taskbar, and click anywhere else to close it. It slides away with an auto-hiding taskbar, and a new song still pops up to be seen.
 - **Nepali date:** Bikram Sambat in English letters or Nepali (कात्तिक २९).
 - **Right-click menu:** the song, the timer, and moving the island, a click away.
-- **Hides over full-screen apps:** games and videos.
-- **Performance modes:** Low, Medium and High. High shows the weather as a small pixel-art scene when idle. Themes and sizes too.
+- **Hides over full-screen apps:** games and videos. On laptops with an NVIDIA card, Islet closes while a game runs so the screen can switch to that card, then comes back.
+- **Performance modes:** Low, Medium and High. High brings the idle island to life with small pixel-art scenes: the weather outside, or a tiny island and an old tree taking turns. Themes and sizes too.
 
 **More**
 - **Notifications:** from every app, with Discord, WhatsApp and Messenger in their own colours. Turn them off and a yellow dot says when something arrives.

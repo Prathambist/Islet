@@ -647,6 +647,10 @@
                                      Ticks="24"/>
 
                     <Grid x:Name="OrbContent">
+                    <local:WeatherScene x:Name="OrbScene"
+                                        Centered="True"
+                                        Visibility="Collapsed"/>
+
                     <Grid x:Name="OrbRingHolder"
                           Width="20"
                           Height="20"
@@ -1031,6 +1035,10 @@
                       Height="24"
                       HorizontalAlignment="Center"
                       VerticalAlignment="Top">
+                    <local:WeatherScene x:Name="TinyScene"
+                                        Centered="True"
+                                        Visibility="Collapsed"/>
+
                     <TextBlock x:Name="TinyTime"
                                Text="10:42"
                                Foreground="#E6FFFFFF"

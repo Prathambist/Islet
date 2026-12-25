@@ -7,7 +7,7 @@ namespace Islet;
 
 public partial class App : Application
 {
-    const string InstanceName = "Islet.SingleInstance";
+    internal const string InstanceName = "Islet.SingleInstance";
 
     Mutex? instanceMutex;
     EventWaitHandle? showSettingsSignal;
@@ -17,6 +17,9 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Before anything touches the graphics card, which would get in the game's way
+        bool returning = GameWatcher.WaitForGame(e.Args);
+
         // Islet used to be MusicIsland: carry an old install and its settings over first
         LegacyMigration.FinishMove(e.Args);
         LegacyMigration.MoveSettings();
@@ -32,6 +35,13 @@ public partial class App : Application
                 System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
 
         instanceMutex = new Mutex(true, InstanceName, out bool first);
+
+        if (!first && returning)
+        {
+            // Opened by hand during the game, so there's nothing to come back for
+            Shutdown();
+            return;
+        }
 
         if (!first)
         {
