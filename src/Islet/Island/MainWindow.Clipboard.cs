@@ -40,15 +40,16 @@ namespace Islet
             clipboardHistory.Retention = TimeSpan.FromHours(Math.Max(1, Settings.ClipboardRetentionHours));
             clipboardHistory.Prune();
 
+            // Even with history off: what was saved before still expires on time
+            clipboardPruneTimer.Start();
+
             if (Settings.ClipboardHistoryEnabled)
             {
                 StartClipboardListener();
-                clipboardPruneTimer.Start();
             }
             else
             {
                 StopClipboardListener();
-                clipboardPruneTimer.Stop();
                 clipboardWindow?.Close();
             }
 

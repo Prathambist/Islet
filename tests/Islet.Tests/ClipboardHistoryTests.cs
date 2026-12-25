@@ -214,6 +214,46 @@ namespace Islet.Tests
         }
 
         [Fact]
+        public void ASaveThatFailsPartWayLeavesTheLastOneWhole()
+        {
+            var history = New();
+            history.Add("first");
+            history.Flush();
+
+            // Nothing can be written beside the file, so the next save can't finish
+            Directory.CreateDirectory(Path.Combine(root, "clipboard.dat.tmp"));
+            history.Add("second");
+            history.Flush();
+
+            Assert.Equal("first", Assert.Single(New().Items).Text);
+        }
+
+        [Fact]
+        public void SavingKeepsNoOlderCopy()
+        {
+            var history = New();
+            history.Add("first");
+            history.Flush();
+            history.Add("second");
+            history.Flush();
+
+            // A backup would hold text that was since removed or has expired
+            Assert.Equal(new[] { Path.Combine(root, "clipboard.dat") }, Directory.GetFiles(root, "clipboard.dat*"));
+            Assert.Equal(2, New().Items.Count);
+        }
+
+        [Fact]
+        public void ALeftoverFromAnInterruptedSaveIsDeleted()
+        {
+            string leftover = Path.Combine(root, "clipboard.dat.tmp");
+            File.WriteAllText(leftover, "half a save");
+
+            New();
+
+            Assert.False(File.Exists(leftover));
+        }
+
+        [Fact]
         public void SearchMatchesEveryWordInAnyCaseWithPinnedFirst()
         {
             var history = New();

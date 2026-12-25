@@ -13,23 +13,25 @@ namespace Islet
     /// </summary>
     public static class SafeFile
     {
-        public static void WriteAllText(string path, string text)
+        public static void WriteAllText(string path, string text) =>
+            WriteAllBytes(path, new UTF8Encoding(false).GetBytes(text));
+
+        /// <param name="keepBackup">False when an older version mustn't stay on disk (deleted clipboard text).</param>
+        public static void WriteAllBytes(string path, byte[] bytes, bool keepBackup = true)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temp = path + ".tmp";
 
             using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-            using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
             {
-                writer.Write(text);
-                writer.Flush();
+                stream.Write(bytes);
                 stream.Flush(flushToDisk: true);
             }
 
-            if (File.Exists(path))
+            if (keepBackup && File.Exists(path))
                 File.Replace(temp, path, path + ".bak", ignoreMetadataErrors: true);
             else
-                File.Move(temp, path);
+                File.Move(temp, path, overwrite: true);
         }
 
         /// <summary>

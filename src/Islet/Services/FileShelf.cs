@@ -192,15 +192,20 @@ namespace Islet
 
         void Load()
         {
-            try
+            SafeFile.Read(ListPath, text =>
             {
-                if (File.Exists(ListPath) && JsonNode.Parse(File.ReadAllText(ListPath)) is JsonArray saved)
-                    foreach (var node in saved)
-                        LoadItem(node);
-            }
-            catch
-            {
-            }
+                // Whatever a damaged list gave before its backup is read
+                items.Clear();
+                caught.Clear();
+
+                if (JsonNode.Parse(text) is not JsonArray saved)
+                    return null;
+
+                foreach (var node in saved)
+                    LoadItem(node);
+
+                return saved;
+            }, "the shelf");
 
             items.RemoveAll(p => !File.Exists(p) && !Directory.Exists(p));
         }
@@ -229,8 +234,7 @@ namespace Islet
         {
             try
             {
-                Directory.CreateDirectory(folder);
-                File.WriteAllText(ListPath, JsonSerializer.Serialize(items.Select(p => new SavedItem(p, caught.TryGetValue(p, out var at) ? at : null))));
+                SafeFile.WriteAllText(ListPath, JsonSerializer.Serialize(items.Select(p => new SavedItem(p, caught.TryGetValue(p, out var at) ? at : null))));
             }
             catch
             {

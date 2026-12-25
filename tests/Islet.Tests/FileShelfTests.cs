@@ -162,6 +162,36 @@ namespace Islet.Tests
             Assert.Equal(new[] { file }, shelf.Items);
         }
 
+        [Theory]
+        [InlineData("")]
+        [InlineData("[{\"Path\":\"C:")]
+        public void ADamagedListComesBackFromItsBackup(string damaged)
+        {
+            string app = Path.Combine(root, "app"), list = Path.Combine(app, "shelf.json");
+            string a = NewFile("a.txt"), b = NewFile("b.txt");
+            var shelf = new FileShelf(app);
+            shelf.Add(new[] { a });
+            shelf.Add(new[] { b });
+            File.WriteAllText(list, damaged);
+
+            // The backup is the save before the last one
+            Assert.Equal(new[] { a }, new FileShelf(app).Items);
+        }
+
+        [Fact]
+        public void AListThatCannotBeReadIsKeptAside()
+        {
+            string app = Path.Combine(root, "app");
+            Directory.CreateDirectory(app);
+            File.WriteAllText(Path.Combine(app, "shelf.json"), "{ not json");
+
+            var shelf = new FileShelf(app);
+            shelf.Add(new[] { NewFile("a.txt") });
+
+            Assert.Single(shelf.Items);
+            Assert.Equal("{ not json", File.ReadAllText(Assert.Single(Directory.GetFiles(app, "shelf.json.unreadable-*"))));
+        }
+
         [Fact]
         public void SameNamesGetNumbered()
         {

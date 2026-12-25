@@ -149,7 +149,7 @@ namespace Islet
 
             var when = new TextBlock
             {
-                Text = (entry.Pinned ? "îœ˜  " : "") + ClipPreview.Ago(entry.CopiedAt, DateTime.UtcNow),
+                Text = (entry.Pinned ? "\uE718  " : "") + ClipPreview.Ago(entry.CopiedAt, DateTime.UtcNow),
                 FontSize = 9.5,
                 FontFamily = new FontFamily("Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets"),
                 Foreground = new SolidColorBrush(Color.FromArgb(128, 255, 255, 255)),

@@ -166,6 +166,15 @@ namespace Islet
         {
             try
             {
+                // Left by a save that was cut off; it would outlive the text's expiry
+                File.Delete(FilePath + ".tmp");
+            }
+            catch
+            {
+            }
+
+            try
+            {
                 if (File.Exists(FilePath))
                 {
                     byte[] plain = ProtectedData.Unprotect(File.ReadAllBytes(FilePath), null, DataProtectionScope.CurrentUser);
@@ -228,7 +237,7 @@ namespace Islet
                     else
                     {
                         byte[] plain = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(snapshot));
-                        File.WriteAllBytes(FilePath, ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser));
+                        SafeFile.WriteAllBytes(FilePath, ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser), keepBackup: false);
                     }
                 }
                 catch
