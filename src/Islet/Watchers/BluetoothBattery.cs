@@ -180,20 +180,18 @@ namespace Islet
                 if (!info.Properties.TryGetValue(EndpointContainerKey, out var container) || container is not Guid id)
                     continue;
 
-                var kind = DeviceKind.Other;
-
+                // The list alone isn't enough: with Bluetooth turned off, Windows can go on listing a device
+                // as connected, and then opening it fails
                 try
                 {
                     using var device = await BluetoothDevice.FromIdAsync(info.Id);
 
-                    if (device != null)
-                        kind = BatteryRules.FromClass(device.ClassOfDevice.MajorClass, device.ClassOfDevice.MinorClass);
+                    if (device?.ConnectionStatus == BluetoothConnectionStatus.Connected)
+                        result[id] = (info.Name, BatteryRules.FromClass(device.ClassOfDevice.MajorClass, device.ClassOfDevice.MinorClass));
                 }
                 catch
                 {
                 }
-
-                result[id] = (info.Name, kind);
             }
 
             return result;
