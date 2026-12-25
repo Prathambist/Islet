@@ -59,7 +59,7 @@ namespace Islet
             foreach (var face in timerFaces)
                 face.Visibility = shown;
 
-            CompactAmbientInfo.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+            UpdateClock();
             OrbContent.Visibility = active ? Visibility.Hidden : Visibility.Visible;
 
             if (!active)

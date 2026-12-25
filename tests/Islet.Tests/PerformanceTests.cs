@@ -36,6 +36,8 @@ public class PerformanceTests
 
         Assert.Equal(LyricsStyle.Stage, high.Lyrics);
         Assert.True(high.SongFlair);
+        Assert.True(high.WeatherScene);
+        Assert.False(PerformanceProfile.For(PerformanceMode.Medium).WeatherScene);
         Assert.Equal(0, high.ContinuousFps);
     }
 

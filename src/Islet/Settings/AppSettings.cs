@@ -181,6 +181,9 @@ namespace Islet
         public double? WeatherLatitude { get; set; }
         public double? WeatherLongitude { get; set; }
         public bool UseFahrenheit { get; set; }
+
+        /// <summary>The moving weather scene in place of the weather icon, in High.</summary>
+        public bool WeatherScene { get; set; } = true;
         public bool Use24HourClock { get; set; }
 
         // Interaction

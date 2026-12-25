@@ -47,7 +47,7 @@ namespace Islet
 
         readonly DispatcherTimer musicTimer = new() { Interval = TimeSpan.FromSeconds(5) };
         readonly DispatcherTimer clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-        readonly DispatcherTimer weatherTimer = new() { Interval = TimeSpan.FromMinutes(20) };
+        readonly DispatcherTimer weatherTimer = new() { Interval = TimeSpan.FromMinutes(10) };
         readonly DispatcherTimer hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(170) };
         readonly DispatcherTimer collapseTimer = new() { Interval = TimeSpan.FromMilliseconds(220) };
         readonly DispatcherTimer volumeTimer = new() { Interval = TimeSpan.FromMilliseconds(1400) };
@@ -205,7 +205,11 @@ namespace Islet
             SetUpListening();
 
             // A pop-up the island will take over is kept out of sight from the moment it appears
-            winEvents = new WinEventWatcher(OnTaskbarMoved, () =>
+            winEvents = new WinEventWatcher(() =>
+            {
+                if (dragging || !RideTaskbar())
+                    OnTaskbarMoved();
+            }, () =>
             {
                 notifications.PollNow(fromEvent: true);
                 return notifications.Running && Settings.ShowNotifications && Settings.HideWindowsPopups && !notifications.KeepInWindows;
@@ -453,7 +457,7 @@ namespace Islet
             }
         }
 
-        static double SizeScale => Settings.Size switch
+        internal static double SizeScale => Settings.Size switch
         {
             IslandSize.Small => 0.88,
             IslandSize.Large => 1.12,
@@ -763,6 +767,10 @@ namespace Islet
 
             if (shapeMoving)
                 settleFrames = 2;
+
+            // Bars and the like hold still for the moment the taskbar takes to slide
+            if (settleFrames == 0 && TaskbarSliding)
+                return;
 
             // Bars and spinning art can run slower; anything changing shape never does
             int fps = Profile.ContinuousFps;
@@ -1875,6 +1883,8 @@ namespace Islet
 
         // ================= Clock / weather =================
 
+        static bool SceneWanted => Profile.WeatherScene && Settings.WeatherScene;
+
         void UpdateClock()
         {
             var now = DateTime.Now;
@@ -1883,14 +1893,25 @@ namespace Islet
             CompactTime.Text = time;
             // The taskbar has its own clock, so the idle button shows the weather, or just the island's mark
             bool roomForWeather = weather != null && DockedSize(idle: true).Width >= 72;
-            DockedWeather.Visibility = roomForWeather ? Visibility.Visible : Visibility.Collapsed;
+            bool dockedScene = roomForWeather && SceneWanted;
+            DockedScene.Visibility = dockedScene ? Visibility.Visible : Visibility.Collapsed;
+            DockedWeather.Visibility = roomForWeather && !dockedScene ? Visibility.Visible : Visibility.Collapsed;
             DockedIdleMark.Visibility = roomForWeather ? Visibility.Collapsed : Visibility.Visible;
 
             if (weather != null)
             {
                 DockedWeatherGlyph.Text = weather.Glyph;
                 DockedTemp.Text = Math.Round(weather.Temperature) + "°";
+                DockedScene.Show(weather, DockedTemp.Text, "");
             }
+
+            // The button is wider with the weather in it, and wider still with the scene
+            if (surface == Surface.DockedIdle && DockedIdle.Width != DockedSize(idle: true).Width)
+            {
+                DockedIdle.Width = width.Target = DockedSize(idle: true).Width;
+                SyncMount();
+            }
+
             TinyTime.Text = time;
             UpdateLineProgress();
             AmbientTime.Text = time;
@@ -1903,6 +1924,15 @@ namespace Islet
             CompactAmbientText.Text = showWeather
                 ? Math.Round(weather!.Temperature) + "°"
                 : DateText.IslandShort(now);
+
+            // The scene draws the time and temperature itself; a running timer takes its place
+            bool compactScene = showWeather && SceneWanted && !TimerActive;
+            CompactScene.Visibility = compactScene ? Visibility.Visible : Visibility.Collapsed;
+            CompactTime.Visibility = compactScene ? Visibility.Collapsed : Visibility.Visible;
+            CompactAmbientInfo.Visibility = compactScene || TimerActive ? Visibility.Collapsed : Visibility.Visible;
+
+            if (compactScene)
+                CompactScene.Show(weather!, time, CompactAmbientText.Text);
 
             AmbientWeather.Visibility = weather != null ? Visibility.Visible : Visibility.Collapsed;
 

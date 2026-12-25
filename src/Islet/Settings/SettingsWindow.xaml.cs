@@ -152,6 +152,10 @@ namespace Islet
                 : "Type a city to show weather. Weather by Open-Meteo.";
             weatherStatus.Visibility = Visibility.Visible;
 
+            SwitchRow(idle, "Animated weather scene",
+                "The weather outside as a small moving landscape, in place of the weather icon. Needs High performance and a weather location; shows in the taskbar and in the Clock + weather look.",
+                Settings.WeatherScene, v => { Settings.WeatherScene = v; Settings.Save(); });
+
             SwitchRow(idle, "Fahrenheit", null, Settings.UseFahrenheit, v =>
             {
                 Settings.UseFahrenheit = v;

@@ -151,7 +151,7 @@ namespace Islet
 
             // Idle, as small as the music button may be, and never wider
             if (idle)
-                return (Math.Min(weather != null ? 72 : 48, music), height);
+                return (Math.Min(weather == null ? 48 : SceneWanted ? 96 : 72, music), height);
 
             return (music, height);
         }
@@ -258,6 +258,7 @@ namespace Islet
             DockedControls.BeginAnimation(OpacityProperty, new DoubleAnimation(controls ? 1 : 0, duration));
             DockedBars.BeginAnimation(OpacityProperty, new DoubleAnimation(controls ? 0 : 1, duration));
             DockedExpand.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0.55, duration));
+            DockedScene.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 0.85 : 1, duration));
 
             if (dockedRestBrush != null)
                 DockedShape.Background = on ? dockedHoverBrush : dockedRestBrush;
@@ -563,6 +564,10 @@ namespace Islet
 
             mountLevel.Target = rests ? 1 : 0;
             sliverLevel.Target = rests && TaskbarHidden && surface != Surface.Hidden ? 1 : 0;
+
+            // Gone at once as the taskbar comes up over it: fading would redraw the island all through the slide
+            if (!TaskbarHidden)
+                sliverLevel.Snap(0);
 
             // Music starting or stopping changes the width: kept to the same edge
             if (rests && surface is Surface.DockedMusic or Surface.DockedIdle && placedForWidth != RestingWidth)
@@ -948,6 +953,38 @@ namespace Islet
             double left = IslandLeftFor(slotX.Value, w, ScreenWidth);
 
             backdrop.SetSlot(new Rect(left, band.Top + (strip - h) / 2, w, h), Math.Clamp(slotLevel.Value, 0, 1), DockedRadius);
+        }
+
+        // Until when the taskbar counts as sliding: a moment after its last step
+        long slidingUntil;
+
+        bool TaskbarSliding => Environment.TickCount64 < slidingUntil;
+
+        // One step of the taskbar's slide, with the island resting in it: only the window moves, as one
+        // call. Redrawing it at every step as well is what made the slide stutter. False when there's
+        // more to do than that: it has just hidden or come up, or changed size.
+        bool RideTaskbar()
+        {
+            if (!InTaskbarMode || !tallWindow || taskbarBand is not { } was || ReadTaskbarBand() is not { } now ||
+                Math.Abs(now.Bottom - now.Top - (was.Bottom - was.Top)) > 0.5 ||
+                now.Top >= ScreenHeight - 6 != spansHiddenSeen || TaskbarHidden != spansHiddenSeen ||
+                IslandHiddenForApp() || PresentationSource.FromVisual(this) is not { CompositionTarget: { } target })
+                return false;
+
+            if (now == was)
+                return true;
+
+            taskbarBand = now;
+            slidingUntil = Environment.TickCount64 + 100;
+            DockedScene.PausedUntil = slidingUntil;
+
+            double top = TaskbarWindowTop(now) + dockArrive.Value;
+            dockY.Snap(top);
+
+            var at = target.TransformToDevice.Transform(new Point(Left, top));
+            SetWindowPos(new WindowInteropHelper(this).Handle, HWND_TOPMOST, (int)Math.Round(at.X), (int)Math.Round(at.Y), 0, 0,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            return true;
         }
 
         // The taskbar has moved: the island goes to just above it, rides along inside it, or goes

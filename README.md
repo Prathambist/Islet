@@ -41,7 +41,7 @@ irm https://raw.githubusercontent.com/Prathambist/Islet/main/uninstall.ps1 | iex
 - **Nepali date:** Bikram Sambat in English letters or Nepali (कात्तिक २९).
 - **Right-click menu:** the song, the timer, and moving the island, a click away.
 - **Hides over full-screen apps:** games and videos.
-- **Performance modes:** Low, Medium and High. Themes and sizes too.
+- **Performance modes:** Low, Medium and High. High shows the weather as a small pixel-art scene when idle. Themes and sizes too.
 
 **More**
 - **Notifications:** from every app, with Discord, WhatsApp and Messenger in their own colours. Turn them off and a yellow dot says when something arrives.

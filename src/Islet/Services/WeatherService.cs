@@ -11,7 +11,14 @@ namespace Islet
     {
         static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
-        public sealed record Weather(double Temperature, int Code)
+        public sealed record Weather(
+            double Temperature,
+            int Code,
+            double Wind = 0,
+            double Cloud = 0,
+            bool IsDay = true,
+            DateTimeOffset? Sunrise = null,
+            DateTimeOffset? Sunset = null)
         {
             public string Description => Code switch
             {
@@ -59,15 +66,26 @@ namespace Islet
                 string url = "https://api.open-meteo.com/v1/forecast" +
                     "?latitude=" + latitude.ToString(CultureInfo.InvariantCulture) +
                     "&longitude=" + longitude.ToString(CultureInfo.InvariantCulture) +
-                    "&current=temperature_2m,weather_code" +
+                    "&current=temperature_2m,weather_code,wind_speed_10m,cloud_cover,is_day" +
+                    "&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime" +
                     (fahrenheit ? "&temperature_unit=fahrenheit" : "");
 
                 using var doc = JsonDocument.Parse(await http.GetStringAsync(url));
                 var current = doc.RootElement.GetProperty("current");
 
+                var daily = doc.RootElement.GetProperty("daily");
+
+                DateTimeOffset Today(string name) =>
+                    DateTimeOffset.FromUnixTimeSeconds(daily.GetProperty(name)[0].GetInt64());
+
                 return new Weather(
                     current.GetProperty("temperature_2m").GetDouble(),
-                    current.GetProperty("weather_code").GetInt32());
+                    current.GetProperty("weather_code").GetInt32(),
+                    current.GetProperty("wind_speed_10m").GetDouble(),
+                    current.GetProperty("cloud_cover").GetDouble(),
+                    current.GetProperty("is_day").GetInt32() == 1,
+                    Today("sunrise"),
+                    Today("sunset"));
             }
             catch
             {

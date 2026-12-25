@@ -890,10 +890,10 @@ namespace Islet
                     Shade(before, glow[before]);
 
                     // Left as sung, even if the line moved on before it finished
-                    foreach (var word in letters[sweptLine].Words)
+                    foreach (var word in letters[before].Words)
                         Raise(word, 1);
 
-                    blocks[sweptLine].CacheMode = new BitmapCache { RenderAtScale = 1, SnapsToDevicePixels = false };
+                    blocks[before].CacheMode = new BitmapCache { RenderAtScale = 1, SnapsToDevicePixels = false };
                 }
 
                 sweptLine = index;

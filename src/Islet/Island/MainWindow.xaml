@@ -695,6 +695,9 @@
                         <ScaleTransform/>
                     </Grid.RenderTransform>
 
+                    <local:WeatherScene x:Name="CompactScene"
+                                        Visibility="Collapsed"/>
+
                     <TextBlock x:Name="CompactTime"
                                Text="10:42"
                                Foreground="White"
@@ -850,6 +853,9 @@
                     <Grid.RenderTransform>
                         <ScaleTransform/>
                     </Grid.RenderTransform>
+
+                    <local:WeatherScene x:Name="DockedScene"
+                                        Visibility="Collapsed"/>
 
                     <StackPanel x:Name="DockedWeather"
                                 Orientation="Horizontal"
