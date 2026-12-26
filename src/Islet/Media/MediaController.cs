@@ -686,6 +686,9 @@ namespace Islet
             return sharp;
         }
 
+        /// <summary>Lets go of the large cover once nothing shows it.</summary>
+        public void ForgetSharpArtwork() => (sharp, sharpFrom) = (null, null);
+
         byte[]? sharpFrom;
         int sharpSize;
         BitmapSource? sharp;

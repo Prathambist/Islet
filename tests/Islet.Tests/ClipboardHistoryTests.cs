@@ -303,6 +303,81 @@ namespace Islet.Tests
         }
 
         [Fact]
+        public void TheBadgeIsHiddenWhenNothingWasCopied() =>
+            Assert.Equal(TimeSpan.Zero, New().BadgeLeft);
+
+        [Fact]
+        public void TheBadgeStaysAMinuteAfterACopy()
+        {
+            var history = New();
+            history.Add("copied");
+            Assert.Equal(TimeSpan.FromMinutes(1), history.BadgeLeft);
+
+            clock = clock.AddSeconds(20);
+            Assert.Equal(TimeSpan.FromSeconds(40), history.BadgeLeft);
+
+            clock = clock.AddSeconds(40);
+            Assert.Equal(TimeSpan.Zero, history.BadgeLeft);
+
+            clock = clock.AddHours(1);
+            Assert.Equal(TimeSpan.Zero, history.BadgeLeft);
+            Assert.Single(history.Items);
+        }
+
+        [Theory]
+        [InlineData("something else")]
+        [InlineData("first")]
+        public void CopyingAgainStartsTheBadgesMinuteAgain(string second)
+        {
+            var history = New();
+            history.Add("first");
+            clock = clock.AddSeconds(50);
+            history.Add(second);
+            Assert.Equal(ClipboardHistory.BadgeKept, history.BadgeLeft);
+
+            // Past the first copy's minute, but not the second's
+            clock = clock.AddSeconds(30);
+            Assert.Equal(TimeSpan.FromSeconds(30), history.BadgeLeft);
+        }
+
+        [Fact]
+        public void AnOldPinnedEntryDoesntKeepTheBadge()
+        {
+            var history = New();
+            history.Add("pinned");
+            clock = clock.AddDays(2);
+            history.SetPinned(history.Items[0].Id, true);
+
+            Assert.Single(history.Items);
+            Assert.Equal(TimeSpan.Zero, history.BadgeLeft);
+        }
+
+        [Fact]
+        public void TheBadgesMinuteCarriesOnAfterARestart()
+        {
+            var history = New();
+            history.Add("copied before closing");
+            history.Flush();
+
+            clock = clock.AddSeconds(45);
+            var reopened = New();
+            Assert.Equal(TimeSpan.FromSeconds(15), reopened.BadgeLeft);
+
+            clock = clock.AddSeconds(15);
+            Assert.Equal(TimeSpan.Zero, reopened.BadgeLeft);
+        }
+
+        [Fact]
+        public void SettingTheClockBackDoesntLeaveTheBadgeUp()
+        {
+            var history = New();
+            history.Add("copied");
+            clock = clock.AddHours(-3);
+
+            Assert.Equal(TimeSpan.Zero, history.BadgeLeft);
+        }
+
+        [Fact]
         public void NewSettingsKeepAWeekByDefault()
         {
             var settings = new AppSettings();

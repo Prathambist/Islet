@@ -801,6 +801,10 @@ namespace Islet
             // Bars and spinning art can run slower; anything changing shape never does
             int fps = Profile.ContinuousFps;
 
+            // Every frame redraws the whole window, and small bars look the same at half the rate
+            if (fps == 0 && !dragging && !TimerRinging && expandedMusicPanel.Element.Visibility != Visibility.Visible)
+                fps = 30;
+
             if (settleFrames == 0 && fps > 0 && lastFrame != TimeSpan.Zero &&
                 (time - lastFrame).TotalSeconds < 1.0 / fps - 0.004)
                 return;
@@ -2018,7 +2022,11 @@ namespace Islet
             if (settingsWindow == null)
             {
                 settingsWindow = new SettingsWindow(spotifyWeb, this);
-                settingsWindow.Closed += (s, e) => settingsWindow = null;
+                settingsWindow.Closed += (s, e) =>
+                {
+                    settingsWindow = null;
+                    TrimAfterBigWindow();
+                };
                 settingsWindow.Show();
             }
 

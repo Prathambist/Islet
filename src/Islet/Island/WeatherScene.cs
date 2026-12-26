@@ -94,9 +94,9 @@ namespace Islet
             // With Windows' animations turned off it's a still picture
             bool moving = IsVisible && shown && SystemParameters.ClientAreaAnimation;
 
-            // Each frame redraws the island's window, so it only runs quickly for rain and snow; clouds,
-            // stars and waves move too slowly to need it
-            var pace = TimeSpan.FromMilliseconds(weather == null ? 66 : WeatherPainter.Falling(weather.Code) != (0, 0) ? 33 : 83);
+            // Each frame redraws the island's whole window, which is nearly all an idle Islet costs, so it only
+            // runs quickly for rain and snow; clouds, stars and waves move too slowly to need it
+            var pace = TimeSpan.FromMilliseconds(weather == null ? 100 : WeatherPainter.Falling(weather.Code) != (0, 0) ? 50 : 166);
 
             if (timer.Interval != pace)
                 timer.Interval = pace;

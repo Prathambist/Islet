@@ -310,6 +310,16 @@ public class NotificationClassifyTests
         Assert.Equal(ChatApp.Other, NotificationWatcher.Classify("Outlook", new List<string> { "Sam", "discord.com" }).App);
         Assert.Equal(ChatApp.Other, NotificationWatcher.Classify("Microsoft Teams", new List<string> { "Meeting in 5 minutes" }).App);
     }
+
+    [Theory]
+    [InlineData(true, false, true, false, false)]  // Pop-ups are announced: no need
+    [InlineData(true, false, true, true, true)]    // One was missed
+    [InlineData(true, false, false, false, true)]  // Announcements can't be heard
+    [InlineData(true, true, false, true, false)]   // Do Not Disturb: no pop-ups to catch
+    [InlineData(false, false, false, true, false)] // Windows' pop-ups are left alone
+    public void Notifications_are_only_checked_often_when_a_pop_up_could_be_missed(
+        bool clearing, bool doNotDisturb, bool eventsAvailable, bool eventsMissed, bool expected) =>
+        Assert.Equal(expected, NotificationWatcher.LooksOften(clearing, doNotDisturb, eventsAvailable, eventsMissed));
 }
 
 public class LyricOffsetsTests

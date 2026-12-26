@@ -68,25 +68,28 @@ namespace Islet
             {
                 double level = StillBars[i % StillBars.Length];
                 barLevels[i] = level;
-                SetBarHeights(i, level);
+                SetBarHeights(i, level, hiddenToo: true);
             }
 
             return false;
         }
 
-        void SetBarHeights(int i, double level)
+        // Only the view on screen: resizing hidden bars lays them out all the same, for nothing
+        void SetBarHeights(int i, double level, bool hiddenToo = false)
         {
-            compactBars[i].Height = 3 + level * 17;
-            smallBars[i].Height = 2 + level * 13;
+            Set(compactMusicPanel, compactBars, 3 + level * 17);
+            Set(smallMusicPanel, smallBars, 2 + level * 13);
+            Set(tinyMusicPanel, tinyBars, 1.5 + level * 9);
+            Set(miniMusicPanel, miniBars, 2 + level * 11);
+            Set(expandedMusicPanel, expandedBars, 3.5 + level * 22);
+            Set(peekMusicPanel, peekBars, 3 + level * 17);
+            Set(dockedMusicPanel, dockedBars, 2.5 + level * 14);
 
-            if (i < tinyBars.Length)
-                tinyBars[i].Height = 1.5 + level * 9;
-
-            if (i < miniBars.Length)
-                miniBars[i].Height = 2 + level * 11;
-            expandedBars[i].Height = 3.5 + level * 22;
-            peekBars[i].Height = 3 + level * 17;
-            dockedBars[i].Height = 2.5 + level * 14;
+            void Set(Panel panel, System.Windows.Shapes.Rectangle[] bars, double height)
+            {
+                if (i < bars.Length && (hiddenToo || panel.Element.Visibility == Visibility.Visible))
+                    bars[i].Height = height;
+            }
         }
 
         // ================= Memory =================
@@ -94,12 +97,22 @@ namespace Islet
         [DllImport("kernel32.dll")]
         static extern bool SetProcessWorkingSetSize(IntPtr process, nint min, nint max);
 
+        bool bigWindowClosed;
+
         void ScheduleMemoryTrim()
         {
             trimTimer.Stop();
 
-            if (Profile.TrimMemory)
+            if (Profile.TrimMemory || bigWindowClosed)
                 trimTimer.Start();
+        }
+
+        // A full-screen view or Settings leaves far more behind than the island itself uses, so that's
+        // handed back in every mode
+        void TrimAfterBigWindow()
+        {
+            bigWindowClosed = true;
+            ScheduleMemoryTrim();
         }
 
         // Hands back what opening the card or changing songs used; the next hover reloads it
@@ -107,7 +120,11 @@ namespace Islet
         {
             trimTimer.Stop();
 
-            if (!Profile.TrimMemory || surface is Surface.ExpandedMusic or Surface.ExpandedAmbient)
+            if (!Profile.TrimMemory && !bigWindowClosed || surface is Surface.ExpandedMusic or Surface.ExpandedAmbient)
+                return;
+
+            // Another is open: its closing starts the wait again
+            if (screensaver != null || wrapped != null || settingsWindow != null)
                 return;
 
             // Never in the way of someone about to use the island
@@ -117,10 +134,13 @@ namespace Islet
                 return;
             }
 
-            // A background collection, so animations keep running while it works
+            bigWindowClosed = false;
+
             Task.Run(() =>
             {
-                GC.Collect(2, GCCollectionMode.Forced, blocking: false);
+                // Aggressive also gives the emptied memory back to Windows. It holds everything up while it
+                // works, but there's so little to go through that it's over within a frame or two
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
                 SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, -1, -1);
             });
         }

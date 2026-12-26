@@ -210,6 +210,9 @@ namespace Islet
             Closed += (s, e) =>
             {
                 closed = true;
+
+                // Closed by Windows (Alt+F4) rather than by Dismiss: left running, it would keep all of this alive
+                tick.Stop();
                 slow.Stop();
                 CompositionTarget.Rendering -= OnFrame;
             };

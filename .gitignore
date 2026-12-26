@@ -32,3 +32,7 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
+
+## Working notes and design drafts, kept on this PC only
+/HANDOVER.md
+/docs/idle-scenes/

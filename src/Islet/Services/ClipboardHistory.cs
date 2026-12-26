@@ -39,6 +39,9 @@ namespace Islet
         /// <summary>How long after the last change the file is written.</summary>
         public static readonly TimeSpan DefaultSaveDelay = TimeSpan.FromSeconds(1);
 
+        /// <summary>How long after the last copy the clipboard icon stays beside the island.</summary>
+        public static readonly TimeSpan BadgeKept = TimeSpan.FromMinutes(1);
+
         readonly string folder;
         readonly Func<DateTime> now;
         readonly List<ClipboardEntry> items = new();
@@ -67,6 +70,20 @@ namespace Islet
 
         /// <summary>Newest first.</summary>
         public IReadOnlyList<ClipboardEntry> Items => items;
+
+        /// <summary>How much longer the icon stays; zero once <see cref="BadgeKept"/> has passed, or with nothing copied.</summary>
+        public TimeSpan BadgeLeft
+        {
+            get
+            {
+                if (items.Count == 0)
+                    return TimeSpan.Zero;
+
+                // A negative age means the PC's clock was set back; waiting for it to catch up could take hours
+                var age = now() - items[0].CopiedAt;
+                return age < TimeSpan.Zero || age > BadgeKept ? TimeSpan.Zero : BadgeKept - age;
+            }
+        }
 
         public event Action? Changed;
 

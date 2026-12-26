@@ -50,7 +50,7 @@ irm https://raw.githubusercontent.com/Prathambist/Islet/main/uninstall.ps1 | iex
 - **Timer and focus sessions:** 25 minutes in which messages wait, then arrive together.
 - **File shelf:** drop files on the island and drag them out later. New screenshots land there too, and leave after a day.
 - **Colour picker:** pick any colour on screen; its hex code is copied.
-- **Clipboard history:** text you copy, searchable and a click away from being copied again, from the tray icon. Pin what you want to keep; the rest goes after a week (or however long you choose). Stored encrypted for your Windows account only.
+- **Clipboard history:** text you copy, searchable and a click away from being copied again, from the tray icon. For a minute after your last copy, a clipboard icon beside the island opens it too. Pin what you want to keep; the rest goes after a week (or however long you choose). Stored encrypted for your Windows account only.
 - **Files in use:** drag a file Windows won't delete onto the island to see which app has it open.
 
 Everything is set in **Settings**, from the island's right-click menu or the tray icon.

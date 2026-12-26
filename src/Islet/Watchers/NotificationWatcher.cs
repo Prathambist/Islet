@@ -58,12 +58,13 @@ namespace Islet
 
         /// <summary>
         /// Windows' own announcement of a pop-up appearing is being heard (see WinEventWatcher). Then
-        /// the notification list is looked at the moment one does, and only slowly otherwise. Until
-        /// that has been seen to work, it's looked at quickly all the time, as a precaution.
+        /// the notification list is looked at the moment one does, and only slowly otherwise. If a
+        /// notification turns up without one, the list is looked at quickly until one is heard.
         /// </summary>
         public bool EventsAvailable { get; set; }
 
         bool eventsProven;
+        bool eventsMissed;
         bool pollFromEvent;
         bool takenSinceEvent;
 
@@ -164,6 +165,10 @@ namespace Islet
 
         public void Stop() => timer.Stop();
 
+        /// <summary>Whether to look many times a second. Do Not Disturb shows no pop-ups, so there's none to catch.</summary>
+        internal static bool LooksOften(bool clearing, bool doNotDisturb, bool eventsAvailable, bool eventsMissed) =>
+            clearing && !doNotDisturb && (!eventsAvailable || eventsMissed);
+
         async Task PollAsync()
         {
             if (polling || listener == null)
@@ -176,10 +181,10 @@ namespace Islet
                 var settings = AppSettings.Current;
 
                 // While Windows' own pop-ups are being cleared they have to be caught at once: by the
-                // announcement of the pop-up where that's heard and proven, else by looking often
+                // announcement of the pop-up where that's heard, else by looking often
                 bool clearing = settings.ShowNotifications && settings.HideWindowsPopups;
                 bool burst = DateTime.UtcNow < burstUntil;
-                bool fast = clearing && !(EventsAvailable && eventsProven);
+                bool fast = LooksOften(clearing, KeepInWindows, EventsAvailable, eventsMissed);
 
                 timer.Interval = TimeSpan.FromMilliseconds(burst ? 40 : fast ? 100 : 1200);
 
@@ -203,7 +208,13 @@ namespace Islet
                     if (pollFromEvent && !eventsProven)
                     {
                         eventsProven = true;
-                        Log.Info("Notification pop-ups are heard as they appear; the fast checking is no longer needed");
+                        eventsMissed = false;
+                        Log.Info("Notification pop-ups are heard as they appear");
+                    }
+                    else if (!pollFromEvent && !eventsProven && !eventsMissed && EventsAvailable && clearing && !KeepInWindows)
+                    {
+                        eventsMissed = true;
+                        Log.Info("A notification came without its pop-up being heard; checking often instead");
                     }
 
                     if (!settings.ShowNotifications)

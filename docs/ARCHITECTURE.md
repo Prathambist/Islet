@@ -66,7 +66,7 @@ Everything runs on the WPF UI thread except slow or blocking work (audio analysi
 1. **Watchers raise events** when something changes: a new song, a message, a volume change, a file dragged over, a full-screen app in front.
 2. **`UpdateSurface` asks `IslandState.Choose`** which shape the island should take, given everything going on. `IslandState` is pure logic with no UI, so every rule (priority order, full-screen hiding, idle looks) is unit tested.
 3. **Springs animate the change.** Width, height, opacity, scale and position are `Spring`s (response and damping, as in SwiftUI). Retargeting a spring keeps its velocity, so interrupted animations stay smooth.
-4. **A frame loop runs only while something moves.** `OnRendering` steps the springs and redraws; when everything has settled it unhooks itself, so an idle island costs nothing. Continuous visuals (the bars, the spinning disc) run at the performance mode's frame rate.
+4. **A frame loop runs only while something moves.** `OnRendering` steps the springs and redraws; when everything has settled it unhooks itself, so an idle island costs nothing. Continuous visuals (the bars, the spinning disc) run at the performance mode's frame rate, and at no more than 30 frames per second unless the music card is open.
 
 Panels inside the island (the music card, shelf, colours, notifications) have fixed sizes and are revealed by the island's clip as it grows, rather than being laid out again every frame.
 

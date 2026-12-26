@@ -113,7 +113,11 @@ namespace Islet
                     sound: Settings.LookUpOnline,
                     pauseMusic: media.PauseIfPlayingAsync,
                     resumeMusic: media.ResumeAsync);
-                wrapped.Closed += (s, e) => wrapped = null;
+                wrapped.Closed += (s, e) =>
+                {
+                    wrapped = null;
+                    TrimAfterBigWindow();
+                };
                 wrapped.Show();
                 listening.MarkWrappedViewed(year);
                 Log.Info($"Year in music opened for {year}");
@@ -322,6 +326,8 @@ namespace Islet
                 screensaver.Closed += (s, e) =>
                 {
                     screensaver = null;
+                    media.ForgetSharpArtwork();
+                    TrimAfterBigWindow();
                     SyncHiddenForApp();
 
                     if (currentNotify == null && notifyQueue.Count > 0)

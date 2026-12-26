@@ -33,6 +33,9 @@ namespace Islet
         readonly DispatcherTimer shelfPillTimer = new() { Interval = TimeSpan.FromSeconds(10) };
         bool shelfPillAwake;
 
+        // Takes the clipboard icon away once the last copy is a minute old
+        readonly DispatcherTimer clipBadgeTimer = new();
+
         // Smooth sideways scrolling through the files
         readonly Spring shelfScroll = new(0, 0.28, 1);
 
@@ -92,6 +95,7 @@ namespace Islet
 
             shelfPruneTimer.Tick += (s, e) => shelf.PruneScreenshots();
             shelfPillTimer.Tick += (s, e) => RestShelfPill();
+            clipBadgeTimer.Tick += (s, e) => ShowShelfPill();
             ShelfPill.MouseEnter += (s, e) => WakeShelfPill();
             ShelfPill.MouseLeave += (s, e) => WakeShelfPill();
 
@@ -111,6 +115,7 @@ namespace Islet
                 dragLeaveTimer.Stop();
                 shelfPruneTimer.Stop();
                 shelfPillTimer.Stop();
+                clipBadgeTimer.Stop();
             };
 
             BuildShelfItems();
@@ -762,10 +767,22 @@ namespace Islet
             bool hiddenForApp = IslandHiddenForApp();
             bool files = shelf.Items.Count > 0;
 
-            // A hidden island can't be hovered, so there the badge stays: it's the only way in
+            // A hidden island can't be hovered, so there the badge doesn't rest: it's the only way in
             bool awake = shelfPillAwake || surface == Surface.Hidden;
             bool wanted = ShelfOn && (files || ClipTabUseful);
-            bool show = wanted && awake && surface != Surface.Shelf && !hiddenForApp;
+
+            // With no files it's the clipboard icon, which goes a minute after the last copy
+            var clipLeft = wanted && !files ? clipboardHistory.BadgeLeft : TimeSpan.Zero;
+            bool show = wanted && (files || clipLeft > TimeSpan.Zero) && awake && surface != Surface.Shelf && !hiddenForApp;
+
+            clipBadgeTimer.Stop();
+
+            if (clipLeft > TimeSpan.Zero)
+            {
+                // A little late on purpose: firing a hair early would only find the icon still due
+                clipBadgeTimer.Interval = clipLeft + TimeSpan.FromMilliseconds(50);
+                clipBadgeTimer.Start();
+            }
 
             // With no files, the badge leads to the clipboard instead
             ShelfPillGlyph.Text = files ? "" : "";

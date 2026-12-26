@@ -52,7 +52,7 @@ namespace Islet
             ContinuousFps: 0, AudioIntervalMs: 0, HoverDelayMs: 110, CollapseDelayMs: 160,
             SpringResponse: 0.85, TrimMemory: false, GraphicsCard: true,
             TimerMotion: true, WeatherScene: true, TimerAlert: GlyphAlertStyle.Bloom,
-            Summary: "Smoothest. Adds the full lyric view, a pixel-art view of the weather when idle, song-change animation and quicker hover at full frame rate, drawn on the graphics card.");
+            Summary: "Smoothest. Adds the full lyric view, a pixel-art view of the weather when idle, song-change animation and quicker hover, with the open card at full frame rate, drawn on the graphics card.");
 
         public static PerformanceProfile For(PerformanceMode mode) => mode switch
         {
